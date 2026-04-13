@@ -199,6 +199,8 @@ const handlers = {
   'get-nonce': async () => {
     const r = await getClient().getNonce({
       oapp: core.getInput('oapp', { required: true }),
+      dstEid: optInt('dst-eid'),
+      receiver: opt('receiver'),
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
     })

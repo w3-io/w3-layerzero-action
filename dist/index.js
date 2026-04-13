@@ -28474,8 +28474,13 @@ class LayerZeroClient {
 
   /**
    * Read inbound and outbound nonces for a pathway.
+   *
+   * For outbound: oapp is the sender, dstEid + receiver identify
+   * the remote endpoint.
+   * For inbound: oapp is the receiver, srcEid + sender identify
+   * the remote endpoint.
    */
-  async getNonce({ oapp, srcEid, sender } = {}) {
+  async getNonce({ oapp, dstEid, receiver, srcEid, sender } = {}) {
     if (!oapp) throw new LayerZeroError('MISSING_INPUT', 'oapp address is required')
 
     const results = {}
@@ -28489,12 +28494,14 @@ class LayerZeroClient {
       results.inboundNonce = inbound.result || inbound
     }
 
-    const outbound = await this.#read(
-      this.endpoint,
-      'function outboundNonce(address _sender, uint32 _dstEid, bytes32 _receiver) view returns (uint64)',
-      [oapp, (srcEid || this.eid).toString(), sender || addressToBytes32(oapp)],
-    )
-    results.outboundNonce = outbound.result || outbound
+    if (dstEid && receiver) {
+      const outbound = await this.#read(
+        this.endpoint,
+        'function outboundNonce(address _sender, uint32 _dstEid, bytes32 _receiver) view returns (uint64)',
+        [oapp, dstEid.toString(), receiver],
+      )
+      results.outboundNonce = outbound.result || outbound
+    }
 
     return results
   }
@@ -28756,6 +28763,8 @@ const handlers = {
   'get-nonce': async () => {
     const r = await getClient().getNonce({
       oapp: core.getInput('oapp', { required: true }),
+      dstEid: optInt('dst-eid'),
+      receiver: opt('receiver'),
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
     })

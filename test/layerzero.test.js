@@ -342,22 +342,44 @@ describe('getPeers', () => {
 })
 
 describe('getNonce', () => {
-  it('reads outbound nonce', async () => {
+  it('reads outbound nonce with dstEid and receiver', async () => {
     const c = client()
     mockResults.push({ result: '42' })
-    const r = await c.getNonce({ oapp: OAPP })
+    const r = await c.getNonce({ oapp: OAPP, dstEid: DST_EID, receiver: SENDER_B32 })
     assert.equal(calls[0].action, 'read-contract')
     assert.ok(calls[0].params.method.includes('outboundNonce'))
+    assert.equal(r.outboundNonce, '42')
   })
 
-  it('reads both inbound and outbound when srcEid provided', async () => {
+  it('reads inbound nonce with srcEid and sender', async () => {
+    const c = client()
+    mockResults.push({ result: '10' })
+    const r = await c.getNonce({ oapp: OAPP, srcEid: DST_EID, sender: SENDER_B32 })
+    assert.equal(calls[0].action, 'read-contract')
+    assert.ok(calls[0].params.method.includes('inboundNonce'))
+    assert.equal(r.inboundNonce, '10')
+  })
+
+  it('reads both when all params provided', async () => {
     const c = client()
     mockResults.push({ result: '10' }) // inbound
     mockResults.push({ result: '42' }) // outbound
-    await c.getNonce({ oapp: OAPP, srcEid: DST_EID, sender: SENDER_B32 })
+    await c.getNonce({
+      oapp: OAPP,
+      srcEid: DST_EID,
+      sender: SENDER_B32,
+      dstEid: DST_EID,
+      receiver: SENDER_B32,
+    })
     assert.equal(calls.length, 2)
     assert.ok(calls[0].params.method.includes('inboundNonce'))
     assert.ok(calls[1].params.method.includes('outboundNonce'))
+  })
+
+  it('returns empty when no pathway params', async () => {
+    const r = await client().getNonce({ oapp: OAPP })
+    assert.equal(calls.length, 0)
+    assert.deepEqual(r, {})
   })
 })
 
