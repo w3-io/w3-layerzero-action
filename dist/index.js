@@ -28195,6 +28195,22 @@ class LayerZeroClient {
     return this.bridge('ethereum', 'call-contract', params, this.network)
   }
 
+  /** Extract the native fee from a quote result. */
+  #extractNativeFee(quote) {
+    const r = quote.result
+    if (!r) throw new LayerZeroError('PROVIDER_ERROR', 'Quote returned no result')
+    // result is a JSON string like '["109420905316558","0"]'
+    if (typeof r === 'string') {
+      try {
+        const parsed = JSON.parse(r)
+        return Array.isArray(parsed) ? parsed[0] : r
+      } catch {
+        return r
+      }
+    }
+    return Array.isArray(r) ? r[0] : r
+  }
+
   // ── Fee estimation ────────────────────────────────────────────
 
   /**
@@ -28210,8 +28226,8 @@ class LayerZeroClient {
 
     return this.#read(
       this.endpoint,
-      'function quote((uint32 dstEid, bytes message, bytes options, bool payInLzToken) _params, address _sender) view returns ((uint256 nativeFee, uint256 lzTokenFee) fee)',
-      [{ dstEid: dstEid.toString(), message, options: optionsBytes, payInLzToken }, oapp],
+      'function quote((uint32,bytes,bytes,bool), address) view returns (uint256, uint256)',
+      [[dstEid.toString(), message, optionsBytes, payInLzToken], oapp],
     )
   }
 
@@ -28229,17 +28245,9 @@ class LayerZeroClient {
 
     return this.#read(
       oapp,
-      'function quoteSend((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, bool _payInLzToken) view returns ((uint256 nativeFee, uint256 lzTokenFee) fee)',
+      'function quoteSend((uint32,bytes32,uint256,uint256,bytes,bytes,bytes), bool) view returns (uint256, uint256)',
       [
-        {
-          dstEid: dstEid.toString(),
-          to: toBytes32,
-          amountLD: amount,
-          minAmountLD: minAmount || amount,
-          extraOptions: optionsBytes,
-          composeMsg,
-          oftCmd: '0x',
-        },
+        [dstEid.toString(), toBytes32, amount, minAmount || amount, optionsBytes, composeMsg, '0x'],
         false,
       ],
     )
@@ -28261,23 +28269,18 @@ class LayerZeroClient {
 
     // Quote first
     const quote = await this.quoteSend({ oapp, dstEid, message, options })
-    const nativeFee = quote.result?.[0] || quote.nativeFee
+    const nativeFee = this.#extractNativeFee(quote)
 
-    // Call the OApp's lzSend or _lzSend
+    // Call the OApp's lzSend
     return this.#call(
       oapp,
-      'function lzSend((uint32 dstEid, bytes32 peer, bytes message, bytes options) _params, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress) payable returns ((bytes32 guid, uint64 nonce, (uint256 nativeFee, uint256 lzTokenFee) fee) receipt)',
+      'function lzSend((uint32,bytes32,bytes,bytes), (uint256,uint256), address) payable returns (bytes32, uint64, uint256, uint256)',
       [
-        {
-          dstEid: dstEid.toString(),
-          peer: receiver || addressToBytes32(oapp),
-          message,
-          options: optionsBytes,
-        },
-        { nativeFee, lzTokenFee: '0' },
-        '0x0000000000000000000000000000000000000000', // refund to msg.sender
+        [dstEid.toString(), receiver || addressToBytes32(oapp), message, optionsBytes],
+        [nativeFee, '0'],
+        '0x0000000000000000000000000000000000000000',
       ],
-      nativeFee, // msg.value
+      nativeFee,
     )
   }
 
@@ -28298,22 +28301,22 @@ class LayerZeroClient {
 
     // Quote first
     const quote = await this.quoteOft({ oapp, dstEid, to, amount, minAmount, options, composeMsg })
-    const nativeFee = quote.result?.[0] || quote.nativeFee
+    const nativeFee = this.#extractNativeFee(quote)
 
-    const sendParam = {
-      dstEid: dstEid.toString(),
-      to: toBytes32,
-      amountLD: amount,
-      minAmountLD: minAmount || amount,
-      extraOptions: optionsBytes,
+    const sendParam = [
+      dstEid.toString(),
+      toBytes32,
+      amount,
+      minAmount || amount,
+      optionsBytes,
       composeMsg,
-      oftCmd: '0x',
-    }
+      '0x',
+    ]
 
     return this.#call(
       oapp,
-      'function send((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress) payable returns ((bytes32 guid, uint64 nonce, (uint256 nativeFee, uint256 lzTokenFee) fee) receipt)',
-      [sendParam, { nativeFee, lzTokenFee: '0' }, '0x0000000000000000000000000000000000000000'],
+      'function send((uint32,bytes32,uint256,uint256,bytes,bytes,bytes), (uint256,uint256), address) payable returns (bytes32, uint64, uint256, uint256)',
+      [sendParam, [nativeFee, '0'], '0x0000000000000000000000000000000000000000'],
       nativeFee,
     )
   }
@@ -28394,14 +28397,8 @@ class LayerZeroClient {
 
     return this.#call(
       this.endpoint,
-      'function lzReceive((uint32 srcEid, bytes32 sender, uint64 nonce) _origin, address _receiver, bytes32 _guid, bytes _message, bytes _extraData) payable',
-      [
-        { srcEid: srcEid.toString(), sender, nonce: nonce.toString() },
-        receiver,
-        payloadHash,
-        '0x',
-        extraData,
-      ],
+      'function lzReceive((uint32,bytes32,uint64), address, bytes32, bytes, bytes) payable',
+      [[srcEid.toString(), sender, nonce.toString()], receiver, payloadHash, '0x', extraData],
     )
   }
 
@@ -28417,8 +28414,8 @@ class LayerZeroClient {
 
     return this.#call(
       this.endpoint,
-      'function clear(address _oapp, (uint32 srcEid, bytes32 sender, uint64 nonce) _origin, bytes32 _guid, bytes _message)',
-      [oapp, { srcEid: srcEid.toString(), sender, nonce: nonce.toString() }, payloadHash, '0x'],
+      'function clear(address, (uint32,bytes32,uint64), bytes32, bytes)',
+      [oapp, [srcEid.toString(), sender, nonce.toString()], payloadHash, '0x'],
     )
   }
 
