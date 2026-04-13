@@ -202,34 +202,60 @@ describe('sendOft', () => {
 // ── Message tracking ─────────────────────────────────────────
 
 describe('getMessageStatus', () => {
-  it('reads inboundPayloadHash from destination', async () => {
+  it('checks inboundNonce and payloadHash on destination', async () => {
     const c = client()
-    mockResults.push({ result: '0x' + 'ab'.repeat(32) })
-    await c.getMessageStatus({
+    mockResults.push({ result: '5' }) // inboundNonce = 5
+    mockResults.push({ result: '0x' + '00'.repeat(32) }) // no stored payload
+    const r = await c.getMessageStatus({
       dstNetwork: 'arbitrum',
+      receiver: OAPP,
       srcEid: 30101,
       sender: SENDER_B32,
-      nonce: 1,
+      nonce: 3,
     })
     assert.equal(calls[0].action, 'read-contract')
-    assert.equal(calls[0].params.contract, ENDPOINT_MAINNET)
-    assert.equal(calls[0].network, 'arbitrum') // reads from destination chain
+    assert.equal(calls[0].network, 'arbitrum')
+    assert.equal(r.delivered, true) // nonce 5 >= target 3
+    assert.equal(r.hasStoredPayload, false)
   })
 
-  it('throws without dstNetwork', async () => {
+  it('detects stored payload (failed message)', async () => {
+    const c = client()
+    mockResults.push({ result: '2' }) // inboundNonce = 2
+    mockResults.push({ result: '0x' + 'ff'.repeat(32) }) // stored payload
+    const r = await c.getMessageStatus({
+      dstNetwork: 'arbitrum',
+      receiver: OAPP,
+      srcEid: 30101,
+      sender: SENDER_B32,
+      nonce: 3,
+    })
+    assert.equal(r.delivered, false) // nonce 2 < target 3
+    assert.equal(r.hasStoredPayload, true)
+  })
+
+  it('throws without receiver', async () => {
     await assert.rejects(
-      () => client().getMessageStatus({ srcEid: 30101, sender: SENDER_B32, nonce: 1 }),
+      () =>
+        client().getMessageStatus({
+          dstNetwork: 'arbitrum',
+          srcEid: 30101,
+          sender: SENDER_B32,
+          nonce: 1,
+        }),
       (err) => err instanceof LayerZeroError && err.code === 'MISSING_INPUT',
     )
   })
 })
 
 describe('waitForMessage', () => {
-  it('returns delivered when hash is non-zero', async () => {
+  it('returns delivered when nonce has advanced', async () => {
     const c = client()
-    mockResults.push({ result: '0x' + 'ff'.repeat(32) })
+    mockResults.push({ result: '1' }) // inboundNonce >= target
+    mockResults.push({ result: '0x' + '00'.repeat(32) }) // no stored payload
     const r = await c.waitForMessage({
       dstNetwork: 'arbitrum',
+      receiver: OAPP,
       srcEid: 30101,
       sender: SENDER_B32,
       nonce: 1,
@@ -238,16 +264,33 @@ describe('waitForMessage', () => {
     assert.equal(r.delivered, true)
   })
 
-  it('returns timedOut when hash stays zero', async () => {
+  it('returns failed when payload is stored', async () => {
     const c = client()
-    // Return zero hash — will timeout
-    mockResults.push({ result: '0x' + '00'.repeat(32) })
+    mockResults.push({ result: '0' }) // nonce not advanced
+    mockResults.push({ result: '0x' + 'ff'.repeat(32) }) // stored payload
     const r = await c.waitForMessage({
       dstNetwork: 'arbitrum',
+      receiver: OAPP,
       srcEid: 30101,
       sender: SENDER_B32,
       nonce: 1,
-      timeout: 0, // immediate timeout
+      timeout: 1,
+    })
+    assert.equal(r.delivered, false)
+    assert.equal(r.failed, true)
+  })
+
+  it('returns timedOut when nonce stays behind', async () => {
+    const c = client()
+    mockResults.push({ result: '0' }) // nonce not advanced
+    mockResults.push({ result: '0x' + '00'.repeat(32) }) // no stored payload
+    const r = await c.waitForMessage({
+      dstNetwork: 'arbitrum',
+      receiver: OAPP,
+      srcEid: 30101,
+      sender: SENDER_B32,
+      nonce: 1,
+      timeout: 0,
     })
     assert.equal(r.delivered, false)
     assert.equal(r.timedOut, true)

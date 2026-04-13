@@ -122,9 +122,9 @@ const handlers = {
 
   // ── Message tracking ────────────────────────────────────────
   'get-message-status': async () => {
-    const dstNetwork = opt('network') // reuse network as dst for reads
     const r = await getClient().getMessageStatus({
-      dstNetwork: dstNetwork || core.getInput('network', { required: true }),
+      dstNetwork: core.getInput('network', { required: true }),
+      receiver: core.getInput('oapp', { required: true }),
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
       nonce: opt('nonce'),
@@ -135,6 +135,7 @@ const handlers = {
   'wait-for-message': async () => {
     const r = await getClient().waitForMessage({
       dstNetwork: core.getInput('network', { required: true }),
+      receiver: core.getInput('oapp', { required: true }),
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
       nonce: opt('nonce'),

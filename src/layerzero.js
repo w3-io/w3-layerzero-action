@@ -289,54 +289,87 @@ export class LayerZeroClient {
   // ── Message tracking ──────────────────────────────────────────
 
   /**
-   * Check if a message has been received on the destination.
+   * Check if a message has been delivered on the destination.
    *
-   * Reads `inboundPayloadHash` from the endpoint on the destination
-   * network. A non-zero hash means the message was delivered.
+   * Checks the `inboundNonce` on the destination endpoint. If it
+   * is >= the target nonce, the message was delivered. Also reads
+   * `inboundPayloadHash` — a non-zero hash means the message
+   * failed and its payload is stored for retry.
    */
-  async getMessageStatus({ dstNetwork, srcEid, sender, nonce } = {}) {
+  async getMessageStatus({ dstNetwork, receiver, srcEid, sender, nonce } = {}) {
     if (!dstNetwork) throw new LayerZeroError('MISSING_INPUT', 'dstNetwork is required')
+    if (!receiver) throw new LayerZeroError('MISSING_INPUT', 'receiver address is required')
     if (!srcEid) throw new LayerZeroError('MISSING_INPUT', 'srcEid is required')
     if (!sender) throw new LayerZeroError('MISSING_INPUT', 'sender (bytes32) is required')
     if (!nonce) throw new LayerZeroError('MISSING_INPUT', 'nonce is required')
 
-    // Read from the destination chain's endpoint
     const dstEndpoint = NETWORKS[dstNetwork]?.endpoint || this.endpoint
-    return this.bridge(
+    const targetNonce = Number(nonce)
+
+    // Check inbound nonce — if >= target, the message was processed
+    const nonceResult = await this.bridge(
+      'ethereum',
+      'read-contract',
+      {
+        contract: dstEndpoint,
+        method:
+          'function inboundNonce(address _receiver, uint32 _srcEid, bytes32 _sender) view returns (uint64)',
+        args: [receiver, srcEid.toString(), sender],
+      },
+      dstNetwork,
+    )
+    const currentNonce = Number(nonceResult.result || '0')
+    const delivered = currentNonce >= targetNonce
+
+    // Check payload hash — non-zero means stored (failed) payload
+    const hashResult = await this.bridge(
       'ethereum',
       'read-contract',
       {
         contract: dstEndpoint,
         method:
           'function inboundPayloadHash(address _receiver, uint32 _srcEid, bytes32 _sender, uint64 _nonce) view returns (bytes32)',
-        args: [sender, srcEid.toString(), sender, nonce.toString()],
+        args: [receiver, srcEid.toString(), sender, nonce.toString()],
       },
       dstNetwork,
     )
+    const payloadHash = hashResult.result || hashResult.raw
+    const hasStoredPayload = payloadHash && payloadHash !== '0x' + '0'.repeat(64)
+
+    return {
+      delivered,
+      currentNonce,
+      targetNonce,
+      hasStoredPayload,
+      payloadHash: hasStoredPayload ? payloadHash : null,
+    }
   }
 
   /**
    * Wait for a cross-chain message to be delivered.
    *
-   * Polls `hasPayloadHash` on the destination until the message
-   * appears or the timeout expires.
+   * Polls `inboundNonce` on the destination until it advances
+   * past the target nonce, or the timeout expires.
    */
-  async waitForMessage({ dstNetwork, srcEid, sender, nonce, timeout = 300 } = {}) {
+  async waitForMessage({ dstNetwork, receiver, srcEid, sender, nonce, timeout = 300 } = {}) {
     if (!dstNetwork) throw new LayerZeroError('MISSING_INPUT', 'dstNetwork is required')
+    if (!receiver) throw new LayerZeroError('MISSING_INPUT', 'receiver address is required')
     if (!srcEid) throw new LayerZeroError('MISSING_INPUT', 'srcEid is required')
     if (!sender) throw new LayerZeroError('MISSING_INPUT', 'sender (bytes32) is required')
     if (!nonce) throw new LayerZeroError('MISSING_INPUT', 'nonce is required')
 
     const deadline = Date.now() + Number(timeout) * 1000
-    const pollInterval = 5000 // 5 seconds
+    const pollInterval = 5000
 
     while (Date.now() < deadline) {
-      const result = await this.getMessageStatus({ dstNetwork, srcEid, sender, nonce })
-      const hash = result.result || result.raw
+      const status = await this.getMessageStatus({ dstNetwork, receiver, srcEid, sender, nonce })
 
-      // Non-zero hash means message was delivered
-      if (hash && hash !== '0x' + '0'.repeat(64)) {
-        return { ok: true, delivered: true, payloadHash: hash }
+      if (status.delivered) {
+        return { ok: true, delivered: true, ...status }
+      }
+
+      if (status.hasStoredPayload) {
+        return { ok: true, delivered: false, failed: true, ...status }
       }
 
       await new Promise((resolve) => setTimeout(resolve, pollInterval))
