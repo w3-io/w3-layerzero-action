@@ -28212,24 +28212,12 @@ class LayerZeroClient {
   }
 
   // ── Fee estimation ────────────────────────────────────────────
-
-  /**
-   * Quote the fee for sending a cross-chain message via an OApp.
-   *
-   * Calls the OApp's `quoteSend` or the endpoint's `quote` directly.
-   */
-  async quoteSend({ oapp, dstEid, message = '0x', options, payInLzToken = false } = {}) {
-    if (!oapp) throw new LayerZeroError('MISSING_INPUT', 'oapp address is required')
-    if (!dstEid) throw new LayerZeroError('MISSING_INPUT', 'dstEid is required')
-
-    const optionsBytes = this.#resolveOptions(options)
-
-    return this.#read(
-      this.endpoint,
-      'function quote((uint32,bytes,bytes,bool), address) view returns (uint256, uint256)',
-      [[dstEid.toString(), message, optionsBytes, payInLzToken], oapp],
-    )
-  }
+  //
+  // Note: generic OApp quote/send (quoteSend, lzSend) are intentionally
+  // omitted. Every OApp wraps _lzSend with its own business logic —
+  // there is no standard public lzSend to call. Use the bridge's
+  // call-contract directly for custom OApp send functions.
+  // OFT is the exception: it defines a standard send() interface.
 
   /**
    * Quote the fee for an OFT cross-chain transfer.
@@ -28254,35 +28242,6 @@ class LayerZeroClient {
   }
 
   // ── Send operations ───────────────────────────────────────────
-
-  /**
-   * Send a cross-chain message via an OApp.
-   *
-   * Quotes the fee first, then sends with the quoted native fee
-   * as msg.value.
-   */
-  async send({ oapp, dstEid, message = '0x', options, receiver } = {}) {
-    if (!oapp) throw new LayerZeroError('MISSING_INPUT', 'oapp address is required')
-    if (!dstEid) throw new LayerZeroError('MISSING_INPUT', 'dstEid is required')
-
-    const optionsBytes = this.#resolveOptions(options)
-
-    // Quote first
-    const quote = await this.quoteSend({ oapp, dstEid, message, options })
-    const nativeFee = this.#extractNativeFee(quote)
-
-    // Call the OApp's lzSend
-    return this.#call(
-      oapp,
-      'function lzSend((uint32,bytes32,bytes,bytes), (uint256,uint256), address) payable returns (bytes32, uint64, uint256, uint256)',
-      [
-        [dstEid.toString(), receiver || addressToBytes32(oapp), message, optionsBytes],
-        [nativeFee, '0'],
-        '0x0000000000000000000000000000000000000000',
-      ],
-      nativeFee,
-    )
-  }
 
   /**
    * Transfer OFT tokens cross-chain.
@@ -28610,8 +28569,13 @@ class LayerZeroClient {
 /**
  * W3 LayerZero V2 Action — command dispatch.
  *
- * 13 commands across 3 categories covering LayerZero V2's
- * cross-chain messaging surface: sends, recovery, and reads.
+ * 11 commands across 3 categories covering LayerZero V2's
+ * cross-chain messaging surface: OFT transfers, recovery, and reads.
+ *
+ * Generic OApp quote/send are intentionally omitted — every OApp
+ * wraps _lzSend with custom business logic, so there is no standard
+ * public interface to call. Use the bridge's call-contract directly
+ * for custom OApp send functions.
  *
  * All on-chain operations use the W3 bridge — no private keys
  * enter the action container.
@@ -28677,16 +28641,6 @@ function dstEid() {
 
 const handlers = {
   // ── Fee estimation ──────────────────────────────────────────
-  'quote-send': async () => {
-    const r = await getClient().quoteSend({
-      oapp: core.getInput('oapp', { required: true }),
-      dstEid: dstEid(),
-      message: opt('message'),
-      options: optOptions(),
-    })
-    ;(0,dist.setJsonOutput)('result', r)
-  },
-
   'quote-oft': async () => {
     const r = await getClient().quoteOft({
       oapp: core.getInput('oapp', { required: true }),
@@ -28701,17 +28655,6 @@ const handlers = {
   },
 
   // ── Send operations ─────────────────────────────────────────
-  send: async () => {
-    const r = await getClient().send({
-      oapp: core.getInput('oapp', { required: true }),
-      dstEid: dstEid(),
-      message: opt('message'),
-      options: optOptions(),
-      receiver: opt('receiver'),
-    })
-    ;(0,dist.setJsonOutput)('result', r)
-  },
-
   'send-oft': async () => {
     const r = await getClient().sendOft({
       oapp: core.getInput('oapp', { required: true }),

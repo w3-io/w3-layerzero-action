@@ -78,24 +78,7 @@ Default when omitted: 200,000 gas for lzReceive, no native value.
 
 ## Commands
 
-### Messaging
-
-#### `quote-send`
-
-Estimate the fee for a cross-chain message. Returns native fee and LZ token fee.
-
-```yaml
-- uses: w3-io/w3-layerzero-action@v1
-  with:
-    command: quote-send
-    network: ethereum
-    oapp: '0xYourOApp...'
-    dst-eid: '30110'
-```
-
-#### `send`
-
-Quote + send a cross-chain message in one step. The quoted native fee is passed as `msg.value` automatically.
+### OFT transfers
 
 #### `quote-oft`
 
@@ -190,3 +173,11 @@ Get endpoint address, EID, and network mapping for the current chain.
 | `PROVIDER_ERROR`       | RPC communication failed             |
 | `REVERTED`             | On-chain transaction reverted        |
 | `BRIDGE_NOT_AVAILABLE` | W3 bridge is not reachable           |
+
+## Design: why no generic OApp send
+
+LayerZero's `_lzSend` is an **internal** OApp function. No production OApp exposes it publicly — every OApp wraps it with custom business logic (access control, fee collection, payload formatting). There is no standard public `lzSend` interface to call.
+
+OFT is the exception: it defines a standard `send()` function with a well-known signature. That's why `send-oft` and `quote-oft` exist as first-class commands.
+
+For custom OApps, use the W3 bridge's `call-contract` directly to invoke the OApp's specific send function (e.g., `sendMessage`, `bridge`, `transfer`).

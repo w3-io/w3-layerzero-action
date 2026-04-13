@@ -177,24 +177,12 @@ export class LayerZeroClient {
   }
 
   // ── Fee estimation ────────────────────────────────────────────
-
-  /**
-   * Quote the fee for sending a cross-chain message via an OApp.
-   *
-   * Calls the OApp's `quoteSend` or the endpoint's `quote` directly.
-   */
-  async quoteSend({ oapp, dstEid, message = '0x', options, payInLzToken = false } = {}) {
-    if (!oapp) throw new LayerZeroError('MISSING_INPUT', 'oapp address is required')
-    if (!dstEid) throw new LayerZeroError('MISSING_INPUT', 'dstEid is required')
-
-    const optionsBytes = this.#resolveOptions(options)
-
-    return this.#read(
-      this.endpoint,
-      'function quote((uint32,bytes,bytes,bool), address) view returns (uint256, uint256)',
-      [[dstEid.toString(), message, optionsBytes, payInLzToken], oapp],
-    )
-  }
+  //
+  // Note: generic OApp quote/send (quoteSend, lzSend) are intentionally
+  // omitted. Every OApp wraps _lzSend with its own business logic —
+  // there is no standard public lzSend to call. Use the bridge's
+  // call-contract directly for custom OApp send functions.
+  // OFT is the exception: it defines a standard send() interface.
 
   /**
    * Quote the fee for an OFT cross-chain transfer.
@@ -219,35 +207,6 @@ export class LayerZeroClient {
   }
 
   // ── Send operations ───────────────────────────────────────────
-
-  /**
-   * Send a cross-chain message via an OApp.
-   *
-   * Quotes the fee first, then sends with the quoted native fee
-   * as msg.value.
-   */
-  async send({ oapp, dstEid, message = '0x', options, receiver } = {}) {
-    if (!oapp) throw new LayerZeroError('MISSING_INPUT', 'oapp address is required')
-    if (!dstEid) throw new LayerZeroError('MISSING_INPUT', 'dstEid is required')
-
-    const optionsBytes = this.#resolveOptions(options)
-
-    // Quote first
-    const quote = await this.quoteSend({ oapp, dstEid, message, options })
-    const nativeFee = this.#extractNativeFee(quote)
-
-    // Call the OApp's lzSend
-    return this.#call(
-      oapp,
-      'function lzSend((uint32,bytes32,bytes,bytes), (uint256,uint256), address) payable returns (bytes32, uint64, uint256, uint256)',
-      [
-        [dstEid.toString(), receiver || addressToBytes32(oapp), message, optionsBytes],
-        [nativeFee, '0'],
-        '0x0000000000000000000000000000000000000000',
-      ],
-      nativeFee,
-    )
-  }
 
   /**
    * Transfer OFT tokens cross-chain.

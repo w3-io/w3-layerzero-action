@@ -5,7 +5,7 @@ author: 'w3-io'
 inputs:
   command:
     description: >
-      Operation to perform. 13 commands across 3 categories: Messaging: quote-send, send, quote-oft, send-oft. Recovery: get-message-status, wait-for-message, retry-message,
+      Operation to perform. 11 commands across 3 categories: OFT: quote-oft, send-oft. Recovery: get-message-status, wait-for-message, retry-message,
         clear-message, skip-message.
       Read: get-config, get-peers, get-nonce, get-endpoint.
 
@@ -28,14 +28,14 @@ inputs:
 
   # ── Messaging inputs ─────────────────────────────────────────
   message:
-    description: 'Encoded message bytes to send cross-chain'
+    description: 'Original message bytes (for retry-message and clear-message recovery)'
     required: false
     default: '0x'
   options:
     description: 'Execution options (gas limit, native drop). JSON or hex-encoded.'
     required: false
   receiver:
-    description: 'Receiver address on the destination chain (bytes32)'
+    description: 'Remote OApp address (bytes32, for get-nonce outbound queries)'
     required: false
   compose-msg:
     description: 'Optional compose message for lzCompose on destination'

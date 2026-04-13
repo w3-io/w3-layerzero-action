@@ -115,33 +115,6 @@ describe('encodeOptions', () => {
 
 // ── Fee estimation ───────────────────────────────────────────
 
-describe('quoteSend', () => {
-  it('calls endpoint quote', async () => {
-    const c = client()
-    mockResults.push({ result: ['1000000000000000', '0'] })
-    await c.quoteSend({ oapp: OAPP, dstEid: DST_EID })
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0].action, 'read-contract')
-    assert.equal(calls[0].params.contract, ENDPOINT_MAINNET)
-    assert.ok(calls[0].params.method.includes('quote'))
-    assert.equal(calls[0].network, NETWORK)
-  })
-
-  it('throws without oapp', async () => {
-    await assert.rejects(
-      () => client().quoteSend({ dstEid: DST_EID }),
-      (err) => err instanceof LayerZeroError && err.code === 'MISSING_INPUT',
-    )
-  })
-
-  it('throws without dstEid', async () => {
-    await assert.rejects(
-      () => client().quoteSend({ oapp: OAPP }),
-      (err) => err instanceof LayerZeroError && err.code === 'MISSING_INPUT',
-    )
-  })
-})
-
 describe('quoteOft', () => {
   it('calls OFT quoteSend', async () => {
     const c = client()
@@ -161,22 +134,6 @@ describe('quoteOft', () => {
 })
 
 // ── Send operations ──────────────────────────────────────────
-
-describe('send', () => {
-  it('quotes then sends', async () => {
-    const c = client()
-    // First call: quote returns fee
-    mockResults.push({ result: ['1000000000000000', '0'] })
-    // Second call: lzSend
-    mockResults.push({ ok: true, txHash: '0xabc' })
-    await c.send({ oapp: OAPP, dstEid: DST_EID })
-    assert.equal(calls.length, 2)
-    assert.equal(calls[0].action, 'read-contract') // quote
-    assert.equal(calls[1].action, 'call-contract') // send
-    assert.ok(calls[1].params.method.includes('lzSend'))
-    assert.equal(calls[1].params.value, '1000000000000000') // msg.value from quote
-  })
-})
 
 describe('sendOft', () => {
   it('quotes then sends OFT', async () => {

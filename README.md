@@ -29,13 +29,15 @@ Cross-chain messaging via LayerZero V2 for W3 workflows. OFT transfers, message 
 
 ## Commands
 
-13 commands across 3 categories:
+11 commands across 3 categories:
 
 | Category | Commands |
 | --- | --- |
-| Messaging | `quote-send`, `send`, `quote-oft`, `send-oft` |
+| OFT | `quote-oft`, `send-oft` |
 | Recovery | `get-message-status`, `wait-for-message`, `retry-message`, `clear-message`, `skip-message` |
 | Read | `get-config`, `get-peers`, `get-nonce`, `get-endpoint` |
+
+Generic OApp `quote-send` / `send` are intentionally omitted — every OApp wraps `_lzSend` with custom business logic, so there is no standard public interface to call. Use the bridge's `call-contract` directly for custom OApp send functions.
 
 See [docs/guide.md](docs/guide.md) for per-command reference.
 

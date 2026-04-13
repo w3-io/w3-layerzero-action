@@ -5,8 +5,13 @@ import { LayerZeroClient, LayerZeroError } from './layerzero.js'
 /**
  * W3 LayerZero V2 Action — command dispatch.
  *
- * 13 commands across 3 categories covering LayerZero V2's
- * cross-chain messaging surface: sends, recovery, and reads.
+ * 11 commands across 3 categories covering LayerZero V2's
+ * cross-chain messaging surface: OFT transfers, recovery, and reads.
+ *
+ * Generic OApp quote/send are intentionally omitted — every OApp
+ * wraps _lzSend with custom business logic, so there is no standard
+ * public interface to call. Use the bridge's call-contract directly
+ * for custom OApp send functions.
  *
  * All on-chain operations use the W3 bridge — no private keys
  * enter the action container.
@@ -72,16 +77,6 @@ function dstEid() {
 
 const handlers = {
   // ── Fee estimation ──────────────────────────────────────────
-  'quote-send': async () => {
-    const r = await getClient().quoteSend({
-      oapp: core.getInput('oapp', { required: true }),
-      dstEid: dstEid(),
-      message: opt('message'),
-      options: optOptions(),
-    })
-    setJsonOutput('result', r)
-  },
-
   'quote-oft': async () => {
     const r = await getClient().quoteOft({
       oapp: core.getInput('oapp', { required: true }),
@@ -96,17 +91,6 @@ const handlers = {
   },
 
   // ── Send operations ─────────────────────────────────────────
-  send: async () => {
-    const r = await getClient().send({
-      oapp: core.getInput('oapp', { required: true }),
-      dstEid: dstEid(),
-      message: opt('message'),
-      options: optOptions(),
-      receiver: opt('receiver'),
-    })
-    setJsonOutput('result', r)
-  },
-
   'send-oft': async () => {
     const r = await getClient().sendOft({
       oapp: core.getInput('oapp', { required: true }),

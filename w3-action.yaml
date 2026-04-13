@@ -12,29 +12,11 @@ context: >
   Use LayerZero when a workflow needs cross-chain token movement (OFT), cross-chain messaging (OApp lzSend), or cross-chain recovery (retry failed messages, clear blocked channels). The action handles fee estimation automatically and supports waiting for delivery confirmation.
 
 
+  # Note: generic OApp quote/send omitted — every OApp wraps _lzSend
+  # with custom logic. Use bridge call-contract for custom OApp sends.
+
 commands:
-  # ── Messaging ─────────────────────────────────────────────────
-  - name: quote-send
-    description: Estimate fee for a cross-chain message.
-    inputs:
-      oapp: { type: string, required: true, description: OApp contract address }
-      dst-eid: { type: number, required: true, description: Destination endpoint ID }
-      message: { type: string, required: false, description: 'Encoded message (default: 0x)' }
-      options: { type: string, required: false, description: Gas/value options (JSON or hex) }
-    outputs:
-      result: { type: object, description: '{nativeFee, lzTokenFee}' }
-
-  - name: send
-    description: Quote + send a cross-chain message via OApp.
-    inputs:
-      oapp: { type: string, required: true, description: OApp contract address }
-      dst-eid: { type: number, required: true, description: Destination endpoint ID }
-      message: { type: string, required: false, description: Encoded message }
-      options: { type: string, required: false, description: Gas/value options }
-      receiver: { type: string, required: false, description: Receiver bytes32 on destination }
-    outputs:
-      result: { type: object, description: 'Receipt with guid, nonce, fee' }
-
+  # ── OFT transfers ────────────────────────────────────────────
   - name: quote-oft
     description: Estimate fee for an OFT cross-chain transfer.
     inputs:
