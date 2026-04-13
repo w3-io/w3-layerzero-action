@@ -1,0 +1,94 @@
+name: 'W3 LayerZero V2 Action'
+description: 'LayerZero V2 cross-chain messaging — OFT transfers, message tracking, retry for W3 workflows'
+author: 'w3-io'
+
+inputs:
+  command:
+    description: >
+      Operation to perform. 13 commands across 3 categories: Messaging: quote-send, send, quote-oft, send-oft. Recovery: get-message-status, wait-for-message, retry-message,
+        clear-message, skip-message.
+      Read: get-config, get-peers, get-nonce, get-endpoint.
+
+
+    required: true
+  network:
+    description: >
+      Source blockchain network (ethereum, polygon, arbitrum, optimism, base, avalanche, bnb, scroll, linea, mantle, zksync)
+
+
+    required: true
+
+  # ── Shared inputs ────────────────────────────────────────────
+  dst-eid:
+    description: 'LayerZero endpoint ID for the destination chain'
+    required: false
+  oapp:
+    description: 'OApp or OFT contract address on the source chain'
+    required: false
+
+  # ── Messaging inputs ─────────────────────────────────────────
+  message:
+    description: 'Encoded message bytes to send cross-chain'
+    required: false
+    default: '0x'
+  options:
+    description: 'Execution options (gas limit, native drop). JSON or hex-encoded.'
+    required: false
+  receiver:
+    description: 'Receiver address on the destination chain (bytes32)'
+    required: false
+  compose-msg:
+    description: 'Optional compose message for lzCompose on destination'
+    required: false
+
+  # ── OFT inputs ───────────────────────────────────────────────
+  to:
+    description: 'Recipient address on the destination chain'
+    required: false
+  amount:
+    description: 'Token amount to transfer (in base units)'
+    required: false
+  min-amount:
+    description: 'Minimum amount to receive after fees (slippage protection)'
+    required: false
+
+  # ── Recovery inputs ──────────────────────────────────────────
+  src-eid:
+    description: 'Source endpoint ID (for recovery operations)'
+    required: false
+  sender:
+    description: 'Sender address (bytes32, for message lookup)'
+    required: false
+  nonce:
+    description: 'Message nonce (for retry/clear/skip)'
+    required: false
+  guid:
+    description: 'Message GUID (for status tracking)'
+    required: false
+  payload-hash:
+    description: 'Hash of the failed message payload (for retry)'
+    required: false
+  extra-data:
+    description: 'Additional data for retry execution'
+    required: false
+    default: '0x'
+  timeout:
+    description: 'Timeout in seconds for wait-for-message (default: 300)'
+    required: false
+    default: '300'
+
+  # ── Config inputs ────────────────────────────────────────────
+  config-type:
+    description: 'Config type to read: dvn, executor, or ulnConfig'
+    required: false
+  lib-address:
+    description: 'Message library address (for config reads)'
+    required: false
+
+outputs:
+  result:
+    description: 'JSON result of the operation'
+
+runs:
+  using: 'node24'
+  main: 'dist/index.js'
