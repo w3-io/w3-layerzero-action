@@ -151,7 +151,8 @@ const handlers = {
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
       nonce: opt('nonce'),
-      payloadHash: opt('payload-hash'),
+      guid: opt('guid'),
+      message: opt('message'),
       extraData: opt('extra-data'),
     })
     setJsonOutput('result', r)
@@ -163,7 +164,8 @@ const handlers = {
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
       nonce: opt('nonce'),
-      payloadHash: opt('payload-hash'),
+      guid: opt('guid'),
+      message: opt('message'),
     })
     setJsonOutput('result', r)
   },

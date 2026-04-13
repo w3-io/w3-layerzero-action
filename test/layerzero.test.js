@@ -300,20 +300,24 @@ describe('waitForMessage', () => {
 // ── Recovery ─────────────────────────────────────────────────
 
 describe('retryMessage', () => {
-  it('calls endpoint lzReceive', async () => {
+  it('calls endpoint lzReceive with guid and message', async () => {
+    const guid = '0x' + 'aa'.repeat(32)
     await client().retryMessage({
       receiver: OAPP,
       srcEid: 30110,
       sender: SENDER_B32,
       nonce: 5,
-      payloadHash: '0x' + 'aa'.repeat(32),
+      guid,
+      message: '0xdeadbeef',
     })
     assert.equal(calls[0].action, 'call-contract')
     assert.equal(calls[0].params.contract, ENDPOINT_MAINNET)
     assert.ok(calls[0].params.method.includes('lzReceive'))
+    assert.equal(calls[0].params.args[2], guid)
+    assert.equal(calls[0].params.args[3], '0xdeadbeef')
   })
 
-  it('throws without payloadHash', async () => {
+  it('throws without guid', async () => {
     await assert.rejects(
       () => client().retryMessage({ receiver: OAPP, srcEid: 30110, sender: SENDER_B32, nonce: 5 }),
       (err) => err instanceof LayerZeroError && err.code === 'MISSING_INPUT',
@@ -322,16 +326,27 @@ describe('retryMessage', () => {
 })
 
 describe('clearMessage', () => {
-  it('calls endpoint clear', async () => {
+  it('calls endpoint clear with guid and message', async () => {
+    const guid = '0x' + 'bb'.repeat(32)
     await client().clearMessage({
       oapp: OAPP,
       srcEid: 30110,
       sender: SENDER_B32,
       nonce: 5,
-      payloadHash: '0x' + 'bb'.repeat(32),
+      guid,
+      message: '0xcafebabe',
     })
     assert.equal(calls[0].action, 'call-contract')
     assert.ok(calls[0].params.method.includes('clear'))
+    assert.equal(calls[0].params.args[2], guid)
+    assert.equal(calls[0].params.args[3], '0xcafebabe')
+  })
+
+  it('throws without guid', async () => {
+    await assert.rejects(
+      () => client().clearMessage({ oapp: OAPP, srcEid: 30110, sender: SENDER_B32, nonce: 5 }),
+      (err) => err instanceof LayerZeroError && err.code === 'MISSING_INPUT',
+    )
   })
 })
 

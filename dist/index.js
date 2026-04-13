@@ -28421,34 +28421,42 @@ class LayerZeroClient {
    * When lzReceive reverts, the payload is stored. This retries
    * execution with the stored payload.
    */
-  async retryMessage({ receiver, srcEid, sender, nonce, payloadHash, extraData = '0x' } = {}) {
+  async retryMessage({
+    receiver,
+    srcEid,
+    sender,
+    nonce,
+    guid,
+    message = '0x',
+    extraData = '0x',
+  } = {}) {
     if (!receiver) throw new LayerZeroError('MISSING_INPUT', 'receiver address is required')
     if (!srcEid) throw new LayerZeroError('MISSING_INPUT', 'srcEid is required')
     if (!sender) throw new LayerZeroError('MISSING_INPUT', 'sender (bytes32) is required')
     if (!nonce) throw new LayerZeroError('MISSING_INPUT', 'nonce is required')
-    if (!payloadHash) throw new LayerZeroError('MISSING_INPUT', 'payloadHash is required')
+    if (!guid) throw new LayerZeroError('MISSING_INPUT', 'guid is required')
 
     return this.#call(
       this.endpoint,
       'function lzReceive((uint32,bytes32,uint64), address, bytes32, bytes, bytes) payable',
-      [[srcEid.toString(), sender, nonce.toString()], receiver, payloadHash, '0x', extraData],
+      [[srcEid.toString(), sender, nonce.toString()], receiver, guid, message, extraData],
     )
   }
 
   /**
    * Clear a stored payload to unblock an ordered nonce channel.
    */
-  async clearMessage({ oapp, srcEid, sender, nonce, payloadHash } = {}) {
+  async clearMessage({ oapp, srcEid, sender, nonce, guid, message = '0x' } = {}) {
     if (!oapp) throw new LayerZeroError('MISSING_INPUT', 'oapp address is required')
     if (!srcEid) throw new LayerZeroError('MISSING_INPUT', 'srcEid is required')
     if (!sender) throw new LayerZeroError('MISSING_INPUT', 'sender (bytes32) is required')
     if (!nonce) throw new LayerZeroError('MISSING_INPUT', 'nonce is required')
-    if (!payloadHash) throw new LayerZeroError('MISSING_INPUT', 'payloadHash is required')
+    if (!guid) throw new LayerZeroError('MISSING_INPUT', 'guid is required')
 
     return this.#call(
       this.endpoint,
       'function clear(address, (uint32,bytes32,uint64), bytes32, bytes)',
-      [oapp, [srcEid.toString(), sender, nonce.toString()], payloadHash, '0x'],
+      [oapp, [srcEid.toString(), sender, nonce.toString()], guid, message],
     )
   }
 
@@ -28748,7 +28756,8 @@ const handlers = {
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
       nonce: opt('nonce'),
-      payloadHash: opt('payload-hash'),
+      guid: opt('guid'),
+      message: opt('message'),
       extraData: opt('extra-data'),
     })
     ;(0,dist.setJsonOutput)('result', r)
@@ -28760,7 +28769,8 @@ const handlers = {
       srcEid: optInt('src-eid'),
       sender: opt('sender'),
       nonce: opt('nonce'),
-      payloadHash: opt('payload-hash'),
+      guid: opt('guid'),
+      message: opt('message'),
     })
     ;(0,dist.setJsonOutput)('result', r)
   },
