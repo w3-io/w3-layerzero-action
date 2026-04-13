@@ -1,0 +1,144 @@
+kind: integration
+partner: layerzero
+name: LayerZero V2 Cross-Chain
+version: 0.1.0
+repo: w3-io/w3-layerzero-action
+
+description: >
+  LayerZero V2 cross-chain messaging across 16 networks. OFT transfers, message tracking, automated retry, and configuration reads. Auto-quotes fees before sending — no manual fee threading.
+
+
+context: >
+  Use LayerZero when a workflow needs cross-chain token movement (OFT), cross-chain messaging (OApp lzSend), or cross-chain recovery (retry failed messages, clear blocked channels). The action handles fee estimation automatically and supports waiting for delivery confirmation.
+
+
+commands:
+  # ── Messaging ─────────────────────────────────────────────────
+  - name: quote-send
+    description: Estimate fee for a cross-chain message.
+    inputs:
+      oapp: { type: string, required: true, description: OApp contract address }
+      dst-eid: { type: number, required: true, description: Destination endpoint ID }
+      message: { type: string, required: false, description: 'Encoded message (default: 0x)' }
+      options: { type: string, required: false, description: Gas/value options (JSON or hex) }
+    outputs:
+      result: { type: object, description: '{nativeFee, lzTokenFee}' }
+
+  - name: send
+    description: Quote + send a cross-chain message via OApp.
+    inputs:
+      oapp: { type: string, required: true, description: OApp contract address }
+      dst-eid: { type: number, required: true, description: Destination endpoint ID }
+      message: { type: string, required: false, description: Encoded message }
+      options: { type: string, required: false, description: Gas/value options }
+      receiver: { type: string, required: false, description: Receiver bytes32 on destination }
+    outputs:
+      result: { type: object, description: 'Receipt with guid, nonce, fee' }
+
+  - name: quote-oft
+    description: Estimate fee for an OFT cross-chain transfer.
+    inputs:
+      oapp: { type: string, required: true, description: OFT contract address }
+      dst-eid: { type: number, required: true, description: Destination endpoint ID }
+      to: { type: string, required: true, description: Recipient on destination }
+      amount: { type: string, required: true, description: Amount in base units }
+      min-amount: { type: string, required: false, description: Minimum receive (slippage) }
+    outputs:
+      result: { type: object, description: '{nativeFee, lzTokenFee}' }
+
+  - name: send-oft
+    description: Quote + transfer OFT tokens cross-chain.
+    inputs:
+      oapp: { type: string, required: true, description: OFT contract address }
+      dst-eid: { type: number, required: true, description: Destination endpoint ID }
+      to: { type: string, required: true, description: Recipient on destination }
+      amount: { type: string, required: true, description: Amount in base units }
+      min-amount: { type: string, required: false, description: Minimum receive (slippage) }
+      options: { type: string, required: false, description: Gas/value options }
+    outputs:
+      result: { type: object, description: 'Receipt with guid, nonce, fee' }
+
+  # ── Recovery ──────────────────────────────────────────────────
+  - name: get-message-status
+    description: Check if a message was delivered on destination.
+    inputs:
+      src-eid: { type: number, required: true, description: Source endpoint ID }
+      sender: { type: string, required: true, description: Sender bytes32 }
+      nonce: { type: number, required: true, description: Message nonce }
+    outputs:
+      result: { type: object, description: Inbound payload hash (non-zero = delivered) }
+
+  - name: wait-for-message
+    description: Poll until message delivered or timeout.
+    inputs:
+      src-eid: { type: number, required: true, description: Source endpoint ID }
+      sender: { type: string, required: true, description: Sender bytes32 }
+      nonce: { type: number, required: true, description: Message nonce }
+      timeout: { type: number, required: false, description: 'Seconds (default: 300)' }
+    outputs:
+      result: { type: object, description: '{delivered: bool, timedOut: bool}' }
+
+  - name: retry-message
+    description: Retry a failed lzReceive.
+    inputs:
+      oapp: { type: string, required: true, description: Receiver OApp address }
+      src-eid: { type: number, required: true, description: Source endpoint ID }
+      sender: { type: string, required: true, description: Sender bytes32 }
+      nonce: { type: number, required: true, description: Message nonce }
+      payload-hash: { type: string, required: true, description: Failed payload hash }
+    outputs:
+      result: { type: object, description: Transaction receipt }
+
+  - name: clear-message
+    description: Clear stored payload to unblock ordered channel.
+    inputs:
+      oapp: { type: string, required: true, description: OApp address }
+      src-eid: { type: number, required: true, description: Source endpoint ID }
+      sender: { type: string, required: true, description: Sender bytes32 }
+      nonce: { type: number, required: true, description: Message nonce }
+      payload-hash: { type: string, required: true, description: Payload hash }
+    outputs:
+      result: { type: object, description: Transaction receipt }
+
+  - name: skip-message
+    description: Skip nonce to unblock ordered channel (owner only).
+    inputs:
+      oapp: { type: string, required: true, description: OApp address }
+      src-eid: { type: number, required: true, description: Source endpoint ID }
+      sender: { type: string, required: true, description: Sender bytes32 }
+      nonce: { type: number, required: true, description: Message nonce }
+    outputs:
+      result: { type: object, description: Transaction receipt }
+
+  # ── Reads ─────────────────────────────────────────────────────
+  - name: get-config
+    description: Read DVN or executor config for a pathway.
+    inputs:
+      oapp: { type: string, required: true, description: OApp address }
+      dst-eid: { type: number, required: true, description: Destination endpoint ID }
+      config-type: { type: string, required: true, description: 'dvn or executor' }
+    outputs:
+      result: { type: object, description: Encoded config bytes }
+
+  - name: get-peers
+    description: Read trusted peer for a destination.
+    inputs:
+      oapp: { type: string, required: true, description: OApp address }
+      dst-eid: { type: number, required: true, description: Destination endpoint ID }
+    outputs:
+      result: { type: string, description: Peer address as bytes32 }
+
+  - name: get-nonce
+    description: Read inbound/outbound nonces for a pathway.
+    inputs:
+      oapp: { type: string, required: true, description: OApp address }
+      src-eid: { type: number, required: false, description: Source endpoint ID }
+      sender: { type: string, required: false, description: Sender bytes32 }
+    outputs:
+      result: { type: object, description: '{inboundNonce, outboundNonce}' }
+
+  - name: get-endpoint
+    description: Get endpoint address, EID, and network map.
+    inputs: {}
+    outputs:
+      result: { type: object, description: '{address, eid, network, networkByEid}' }

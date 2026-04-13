@@ -11,7 +11,8 @@ import assert from 'node:assert/strict'
 import { LayerZeroClient, LayerZeroError, encodeOptions } from '../src/layerzero.js'
 
 const NETWORK = 'ethereum'
-const ENDPOINT = '0x1a44076050125825900e736c501f859c50fE728c'
+const ENDPOINT_MAINNET = '0x1a44076050125825900e736c501f859c50fE728c'
+const ENDPOINT_TESTNET = '0x6EDCE65403992e310A62460808c4b910D972f10f'
 const OAPP = '0x0000000000000000000000000000000000000042'
 const USER = '0x0000000000000000000000000000000000000099'
 const SENDER_B32 = '0x0000000000000000000000000000000000000000000000000000000000000042'
@@ -41,7 +42,7 @@ describe('LayerZeroClient: construction', () => {
   it('accepts a valid network', () => {
     const c = client()
     assert.equal(c.network, NETWORK)
-    assert.equal(c.endpoint, ENDPOINT)
+    assert.equal(c.endpoint, ENDPOINT_MAINNET)
     assert.equal(c.eid, 30101)
   })
 
@@ -64,6 +65,12 @@ describe('LayerZeroClient: construction', () => {
       () => new LayerZeroClient({ network: NETWORK }),
       (err) => err instanceof LayerZeroError && err.code === 'MISSING_INPUT',
     )
+  })
+
+  it('uses testnet endpoint for testnet networks', () => {
+    const c = new LayerZeroClient({ network: 'ethereum-sepolia', bridge: mockBridge() })
+    assert.equal(c.endpoint, ENDPOINT_TESTNET)
+    assert.equal(c.eid, 40161)
   })
 
   it('resolves endpoint IDs for all networks', () => {
@@ -115,7 +122,7 @@ describe('quoteSend', () => {
     await c.quoteSend({ oapp: OAPP, dstEid: DST_EID })
     assert.equal(calls.length, 1)
     assert.equal(calls[0].action, 'read-contract')
-    assert.equal(calls[0].params.contract, ENDPOINT)
+    assert.equal(calls[0].params.contract, ENDPOINT_MAINNET)
     assert.ok(calls[0].params.method.includes('quote'))
     assert.equal(calls[0].network, NETWORK)
   })
@@ -205,7 +212,7 @@ describe('getMessageStatus', () => {
       nonce: 1,
     })
     assert.equal(calls[0].action, 'read-contract')
-    assert.equal(calls[0].params.contract, ENDPOINT)
+    assert.equal(calls[0].params.contract, ENDPOINT_MAINNET)
     assert.equal(calls[0].network, 'arbitrum') // reads from destination chain
   })
 
@@ -259,7 +266,7 @@ describe('retryMessage', () => {
       payloadHash: '0x' + 'aa'.repeat(32),
     })
     assert.equal(calls[0].action, 'call-contract')
-    assert.equal(calls[0].params.contract, ENDPOINT)
+    assert.equal(calls[0].params.contract, ENDPOINT_MAINNET)
     assert.ok(calls[0].params.method.includes('lzReceive'))
   })
 
@@ -359,7 +366,7 @@ describe('getEndpoint', () => {
     const c = client()
     mockResults.push({ result: '30101' })
     const r = await c.getEndpoint()
-    assert.equal(r.address, ENDPOINT)
+    assert.equal(r.address, ENDPOINT_MAINNET)
     assert.equal(r.eid, 30101)
     assert.equal(r.network, NETWORK)
     assert.ok(r.networkByEid[30110] === 'arbitrum')

@@ -23,29 +23,43 @@ export class LayerZeroError extends W3ActionError {
 }
 
 /**
- * LayerZero V2 Endpoint address — same on all EVM chains.
- * Deployed via CREATE2 at a deterministic address.
+ * LayerZero V2 Endpoint addresses.
+ *
+ * Mainnet and testnet use different CREATE2 deployers, resulting
+ * in different deterministic addresses. Each address is the same
+ * across all chains in its tier (mainnet or testnet).
  */
-const ENDPOINT_V2 = '0x1a44076050125825900e736c501f859c50fE728c'
+const ENDPOINT_MAINNET = '0x1a44076050125825900e736c501f859c50fE728c'
+const ENDPOINT_TESTNET = '0x6EDCE65403992e310A62460808c4b910D972f10f'
 
 /**
- * LayerZero endpoint IDs per network.
+ * LayerZero endpoint IDs and tier per network.
  * Source: https://docs.layerzero.network/v2/developers/evm/technical-reference/deployed-contracts
+ *
+ * Convention: 30xxx = mainnet, 40xxx = testnet.
  */
-const ENDPOINT_IDS = {
-  ethereum: 30101,
-  'ethereum-sepolia': 40161,
-  polygon: 30109,
-  arbitrum: 30110,
-  optimism: 30111,
-  base: 30184,
-  avalanche: 30106,
-  bnb: 30102,
-  scroll: 30214,
-  linea: 30183,
-  mantle: 30181,
-  zksync: 30165,
+const NETWORKS = {
+  // Mainnets
+  ethereum: { eid: 30101, endpoint: ENDPOINT_MAINNET },
+  polygon: { eid: 30109, endpoint: ENDPOINT_MAINNET },
+  arbitrum: { eid: 30110, endpoint: ENDPOINT_MAINNET },
+  optimism: { eid: 30111, endpoint: ENDPOINT_MAINNET },
+  base: { eid: 30184, endpoint: ENDPOINT_MAINNET },
+  avalanche: { eid: 30106, endpoint: ENDPOINT_MAINNET },
+  bnb: { eid: 30102, endpoint: ENDPOINT_MAINNET },
+  scroll: { eid: 30214, endpoint: ENDPOINT_MAINNET },
+  linea: { eid: 30183, endpoint: ENDPOINT_MAINNET },
+  mantle: { eid: 30181, endpoint: ENDPOINT_MAINNET },
+  zksync: { eid: 30165, endpoint: ENDPOINT_MAINNET },
+  // Testnets
+  'ethereum-sepolia': { eid: 40161, endpoint: ENDPOINT_TESTNET },
+  'arbitrum-sepolia': { eid: 40231, endpoint: ENDPOINT_TESTNET },
+  'optimism-sepolia': { eid: 40232, endpoint: ENDPOINT_TESTNET },
+  'base-sepolia': { eid: 40245, endpoint: ENDPOINT_TESTNET },
+  'avalanche-fuji': { eid: 40106, endpoint: ENDPOINT_TESTNET },
 }
+
+const ENDPOINT_IDS = Object.fromEntries(Object.entries(NETWORKS).map(([k, v]) => [k, v.eid]))
 
 /**
  * Reverse map: endpoint ID → network name.
@@ -120,18 +134,18 @@ export class LayerZeroClient {
     if (!network) throw new LayerZeroError('MISSING_INPUT', 'network is required')
     if (!bridge) throw new LayerZeroError('MISSING_INPUT', 'bridge function is required')
 
-    const eid = ENDPOINT_IDS[network]
-    if (!eid) {
+    const net = NETWORKS[network]
+    if (!net) {
       throw new LayerZeroError(
         'UNSUPPORTED_NETWORK',
-        `Network "${network}" is not supported. Available: ${Object.keys(ENDPOINT_IDS).join(', ')}`,
+        `Network "${network}" is not supported. Available: ${Object.keys(NETWORKS).join(', ')}`,
       )
     }
 
     this.network = network
     this.bridge = bridge
-    this.endpoint = ENDPOINT_V2
-    this.eid = eid
+    this.endpoint = net.endpoint
+    this.eid = net.eid
   }
 
   // ── Internal helpers ──────────────────────────────────────────
@@ -284,11 +298,12 @@ export class LayerZeroClient {
     if (!nonce) throw new LayerZeroError('MISSING_INPUT', 'nonce is required')
 
     // Read from the destination chain's endpoint
+    const dstEndpoint = NETWORKS[dstNetwork]?.endpoint || this.endpoint
     return this.bridge(
       'ethereum',
       'read-contract',
       {
-        contract: ENDPOINT_V2,
+        contract: dstEndpoint,
         method:
           'function inboundPayloadHash(address _receiver, uint32 _srcEid, bytes32 _sender, uint64 _nonce) view returns (bytes32)',
         args: [sender, srcEid.toString(), sender, nonce.toString()],
