@@ -1,0 +1,120 @@
+# E2E Test Workflow — LayerZero V2
+#
+# Prerequisites:
+#   - W3 runner with the bridge configured for the source chain
+#   - W3_BRIDGE_KEY signer holds gas on the source chain (for writes)
+#   - W3_CHAIN_RPC_ETHEREUM_SEPOLIA / W3_CHAIN_RPC_ARBITRUM_SEPOLIA
+#   - A deployed OFT contract on the source chain (TESTNET_OFT)
+#   - A funded recipient on the destination chain (TESTNET_RECIPIENT)
+#
+# SKIP: retry-message / clear-message / skip-message require a
+# stuck pathway with a known failed payload-hash. They are exercised
+# manually when a real failure occurs.
+
+name: layerzero-e2e
+on:
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get endpoint metadata
+        id: endpoint
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: get-endpoint
+          network: ethereum-sepolia
+
+      - name: Read trusted peer for destination
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: get-peers
+          network: ethereum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT }}
+          dst-eid: '40231'
+
+      - name: Read inbound/outbound nonces
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: get-nonce
+          network: ethereum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT }}
+          dst-eid: '40231'
+
+      - name: Read DVN config for pathway
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: get-config
+          network: ethereum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT }}
+          dst-eid: '40231'
+          config-type: dvn
+
+      # ── OFT cross-chain pattern: quote → send → wait ───────────
+
+      - name: Quote OFT transfer fee
+        id: quote
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: quote-oft
+          network: ethereum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT }}
+          dst-eid: '40231'
+          to: ${{ secrets.TESTNET_RECIPIENT }}
+          amount: '1000000000000000000'
+          min-amount: '990000000000000000'
+
+      - name: Send OFT cross-chain
+        id: send
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: send-oft
+          network: ethereum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT }}
+          dst-eid: '40231'
+          to: ${{ secrets.TESTNET_RECIPIENT }}
+          amount: '1000000000000000000'
+          min-amount: '990000000000000000'
+          options: '{"gasLimit": 200000}'
+
+      - name: Extract message GUID and nonce
+        id: msg
+        run: |
+          echo "guid=$(echo '${{ steps.send.outputs.result }}' | jq -r '.guid')" >> "$GITHUB_OUTPUT"
+          echo "nonce=$(echo '${{ steps.send.outputs.result }}' | jq -r '.nonce')" >> "$GITHUB_OUTPUT"
+          echo "sender=$(echo '${{ steps.send.outputs.result }}' | jq -r '.from')" >> "$GITHUB_OUTPUT"
+
+      - name: Check message status on destination
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: get-message-status
+          network: arbitrum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT_ARBITRUM }}
+          src-eid: '40161'
+          sender: ${{ steps.msg.outputs.sender }}
+          nonce: ${{ steps.msg.outputs.nonce }}
+
+      - name: Wait for delivery on destination
+        uses: w3-io/w3-layerzero-action@v1
+        with:
+          command: wait-for-message
+          network: arbitrum-sepolia
+          oapp: ${{ secrets.TESTNET_OFT_ARBITRUM }}
+          src-eid: '40161'
+          sender: ${{ steps.msg.outputs.sender }}
+          nonce: ${{ steps.msg.outputs.nonce }}
+          timeout: '300'
+
+      # SKIP: retry-message / clear-message / skip-message require
+      # a known-failed payload-hash. Exercised manually when needed.
+      # - name: Retry a failed message
+      #   uses: w3-io/w3-layerzero-action@v1
+      #   with:
+      #     command: retry-message
+      #     network: arbitrum-sepolia
+      #     oapp: ${{ secrets.TESTNET_OFT_ARBITRUM }}
+      #     src-eid: '40161'
+      #     sender: ${{ steps.msg.outputs.sender }}
+      #     nonce: ${{ steps.msg.outputs.nonce }}
+      #     payload-hash: '0x...'
